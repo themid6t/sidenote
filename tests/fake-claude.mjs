@@ -5,9 +5,12 @@ import readline from 'node:readline';
 const out = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 const scripted = process.env.FAKE_ANSWER && JSON.parse(process.env.FAKE_ANSWER);
 let turn = 0;
+let mode = process.argv[process.argv.indexOf('--permission-mode') + 1]; // reported in the answer, so tests can check it
 readline.createInterface({ input: process.stdin }).on('line', async (line) => {
-  if (JSON.parse(line).type !== 'user') return;
-  const chunks = scripted || [`FAKE ANSWER turn=${++turn}`];
+  const msg = JSON.parse(line);
+  if (msg.request?.subtype === 'set_permission_mode') mode = msg.request.mode;
+  if (msg.type !== 'user') return;
+  const chunks = scripted || [`FAKE ANSWER turn=${++turn} mode=${mode}`];
   for (const text of chunks) {
     out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
     if (scripted) await new Promise((r) => setTimeout(r, 300));

@@ -143,10 +143,13 @@ try {
   assert.match(out, /agent|harness|model/i);
   assert.equal((await api(`/api/papers/${paper.id}`)).messages.length, 10);
 
-  log('permission prompts: Allow runs the command, Deny blocks it (and a reload keeps the prompt)');
+  log('permission prompts: Auto by default; switched to Ask first on the live process, Allow runs the command, Deny blocks it (and a reload keeps the prompt)');
   const paperDir = path.join(home, 'papers', paper.id);
   const tag = crypto.randomUUID().slice(0, 8);
   const askUI = async (q) => { await again.fill('#q', q); await again.press('#q', 'Enter'); };
+  assert.equal(await again.inputValue('#mode'), 'auto');
+  const pidBefore = (await api(`/api/papers/${paper.id}`)).session.pid;
+  await Promise.all([again.waitForResponse((r) => r.url().endsWith('/mode')), again.selectOption('#mode', 'manual')]);
   await askUI(`Use the Bash tool to run exactly: touch sidenote-allow-${tag}.txt  (then reply "done")`);
   await again.waitForSelector('.perm', { timeout: 120_000 });
   assert.match(await again.textContent('.perm pre'), new RegExp(`touch sidenote-allow-${tag}`));
@@ -154,6 +157,7 @@ try {
   await again.click('.perm .allow');
   await again.waitForFunction(() => !document.querySelector('#mlive') && !document.querySelector('.typing'), null, { timeout: 120_000 });
   assert.ok(fs.existsSync(path.join(paperDir, `sidenote-allow-${tag}.txt`)), 'allowed command ran');
+  assert.equal((await api(`/api/papers/${paper.id}`)).session.pid, pidBefore, 'the mode switched without a restart');
 
   await askUI(`Use the Bash tool to run exactly: touch sidenote-deny-${tag}.txt  (if it is not allowed, reply "skipped")`);
   await again.waitForSelector('.perm', { timeout: 120_000 });

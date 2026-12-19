@@ -47,5 +47,15 @@ try {
   assert.match(exp.headers.get('content-disposition'), /filename="smoke-test-paper\.md"/);
   assert.match(await exp.text(), /FAKE ANSWER turn=2/);
   assert.equal((await fetch(`${base}/api/papers/${added.id}/export`)).status, 401);
+  // Permission mode: auto by default, switched per paper on the live process, kept by the next one; anything else refused.
+  const api = (p, body) => fetch(`${base}/api/papers/${added.id}${p}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
+  assert.match(run('ask', added.id, 'mode?'), /turn=3 mode=auto/);
+  assert.equal((await api('/mode', { mode: 'bypassPermissions' })).status, 400);
+  assert.equal((await api('/mode', { mode: 'manual' })).status, 200);
+  assert.equal((await (await api('')).json()).session.mode, 'manual');
+  assert.match(run('ask', added.id, 'mode?'), /turn=4 mode=manual/);        // same process, switched live
+  assert.equal((await api('/new', {})).status, 200);
+  assert.match(run('ask', added.id, 'mode?'), /turn=1 mode=manual/);        // a new process starts in it
 } finally { server.kill(); }
 console.log('smoke ok');

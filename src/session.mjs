@@ -88,7 +88,15 @@ export class Session extends EventEmitter {
       busy: this.busy, alive: !!this.proc, pid: this.proc?.pid ?? null,
       turn: this.turn && { text: this.turn.text, tools: this.turn.tools, userMessageId: this.turn.userMessage.id },
       permissions: [...this.pending.values()].map(({ timer, ...p }) => p),
+      mode: store.permissionMode(this.paperId),
     };
+  }
+
+  /** Saved for the next process, and switched on the live one at once (mid-turn too). */
+  setMode(mode) {
+    store.setPermissionMode(this.paperId, mode);
+    this.send({ type: 'control_request', request_id: randomUUID(), request: { subtype: 'set_permission_mode', mode } });
+    this.emitEvent({ type: 'mode', mode });
   }
 
   emitEvent(ev) { this.emit('event', ev); }
@@ -104,8 +112,8 @@ export class Session extends EventEmitter {
     const resuming = !fresh && sid === paper.session_id && !!paper.session_id && store.messages(paper.id).length > 0;
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
       '--include-partial-messages', '--permission-prompt-tool', 'stdio',
-      // Pin the asking mode: a PDF is untrusted input, so a personal "bypass" default must not apply here.
-      '--permission-mode', 'manual',
+      // Always the paper's own mode (auto or manual): a PDF is untrusted input, so a personal "bypass" default must not apply.
+      '--permission-mode', store.permissionMode(paper.id),
       '--append-system-prompt-file', path.join(dir, 'system-prompt.md'),
       ...(resuming ? ['--resume', sid] : ['--session-id', sid])];
     if (process.env.SIDENOTE_MODEL) args.push('--model', process.env.SIDENOTE_MODEL);

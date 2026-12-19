@@ -152,6 +152,7 @@ async function reader(id) {
   let highlights = data.highlights;
   document.title = paper.title;
   $('#title').textContent = paper.title;
+  $('#mode').value = data.session.mode;
 
   const container = $('#viewerContainer');
   const viewerEl = $('#viewer');
@@ -519,6 +520,7 @@ async function reader(id) {
         connected = true;
         live = null;
         setBusy(ev.busy);
+        $('#mode').value = ev.mode;
         if (ev.turn) startLive(ev.turn.text, ev.turn.tools);
         ev.permissions.forEach(permissionCard);
         if (!ev.busy && !chat.children.length) ask(data.overview);
@@ -539,6 +541,7 @@ async function reader(id) {
         setBusy(false);
         break;
       case 'status': status.textContent = ev.text; break;
+      case 'mode': $('#mode').value = ev.mode; break;
       case 'delta': if (live) { live.text += ev.text; status.textContent = ''; drawLive(); } break;
       case 'tool': if (live) { live.tools.push(ev.tool); drawLive(); } break;
       case 'tool_done': {
@@ -592,6 +595,8 @@ async function reader(id) {
       status.textContent = err.message;
     }
   }
+  $('#mode').onchange = (e) => api(`/api/papers/${encodeURIComponent(id)}/mode`, {
+    method: 'POST', body: JSON.stringify({ mode: e.target.value }) }).catch((err) => { status.textContent = err.message; });
   $('#export').href = `/api/papers/${encodeURIComponent(id)}/export`;
   $('#new-chat').onclick = async () => {
     if (busy || !chat.children.length) return;

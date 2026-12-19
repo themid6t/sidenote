@@ -103,6 +103,10 @@ export const touchPaper = (id) => update(id, { opened_at: now() });
 export const saveState = (id, { page, frac, scale }) => update(id, {
   page: Math.max(1, page | 0), page_frac: Math.min(1, Math.max(0, Number(frac) || 0)), scale: String(scale || '') || null });
 export const setSession = (id, sessionId) => update(id, { session_id: sessionId });
+/** Claude Code permission mode for the paper's session: auto (a classifier decides) or manual (every risky call asks). */
+export const MODES = ['auto', 'manual'];
+export const permissionMode = (id) => getPaper(id)?.permission_mode || 'auto';
+export const setPermissionMode = (id, mode) => update(id, { permission_mode: mode });
 
 export const messages = (id) => read(id, 'messages.json', []);
 export function addMessage(paperId, role, content, extra = {}) {

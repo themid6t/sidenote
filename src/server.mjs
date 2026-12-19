@@ -173,6 +173,12 @@ async function route(req, res, url) {
     const ok = getSession(paper.id).answer(String(b.id || ''), b.allow === true);
     return send(res, ok ? 200 : 404, ok ? { ok } : { error: 'that request was already answered' });
   }
+  if (sub === '/mode' && req.method === 'POST') {
+    const { mode } = await readJson(req);
+    if (!store.MODES.includes(mode)) return send(res, 400, { error: `mode must be one of: ${store.MODES.join(', ')}` });
+    getSession(paper.id).setMode(mode);
+    return send(res, 200, { ok: true });
+  }
   if (sub === '/new' && req.method === 'POST') {
     const session = getSession(paper.id);
     if (session.busy) return send(res, 409, { error: 'wait for the current answer, or stop it first' });
