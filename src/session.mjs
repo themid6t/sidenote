@@ -14,6 +14,15 @@ export const OVERVIEW = 'Give me a short overview of this paper: the problem, th
 const IDLE_MS = 30 * 60_000;       // close an unused process; the next question resumes it
 const PERMISSION_MS = 10 * 60_000; // an unanswered permission prompt is denied, so the turn can't hang forever
 
+// Which tool calls stop the reader for permission depends on the paper's mode, so Claude is told the rules for it.
+const MODE_RULES = {
+  manual: `Permissions are on "Ask first": stick to plain grep, sed and head on files in this folder, which run without
+interrupting the reader (awk, pipes into other tools, or anything that writes would ask). In grep patterns use + or *
+rather than {n,m}, and no $ (not even as an end-of-line anchor): braces and $ also make the command ask.`,
+  auto: `Permissions are on "Auto": tool calls run without interrupting the reader, so use whatever reads best
+(grep -E with any pattern, awk, pipes).`,
+};
+
 function systemPrompt(paper) {
   const dir = store.paperDir(paper.id);
   const txt = path.join(dir, 'paper.txt');
@@ -24,13 +33,10 @@ in a PDF reader with this chat next to it. You are a full Claude Code session in
 The paper's text is in ${txt}: ${paper.pages} pages, ${lines} lines, and each page starts with a
 "──── page N ────" line. It is too big to read in one go: find things with \`grep -n\` (a page
 marker, a section heading, a term), then read around the hits with the Read tool (offset/limit) or
-\`sed -n\`. Stick to plain grep, sed and head on files in this folder: those run without interrupting
-the reader for permission (awk, pipes into other tools, or anything that writes would ask). In grep
-patterns use + or * rather than {n,m}, and no $ (not even as an end-of-line anchor): braces and $ also make
-the command ask.
+\`sed -n\`. ${MODE_RULES[store.permissionMode(paper.id)]}
 The original PDF is paper.pdf.${store.hasTex(paper.id) ? `
 The LaTeX source is in paper.tex (each file starts with a "%%%% file: name" line): use it for exact
-equations, notation and definitions, with the same grep/sed rules; cite pages from paper.txt.` : ''}
+equations, notation and definitions, searched the same way; cite pages from paper.txt.` : ''}
 
 Messages may quote a highlighted passage with its page. Region highlights come with an image path:
 read the image when the text is empty or garbled, or when it is a figure, table or equation.
@@ -110,6 +116,8 @@ export class Session extends EventEmitter {
     let sid = paper.session_id;
     if (fresh || !sid) { sid = randomUUID(); store.setSession(paper.id, sid); }
     const resuming = !fresh && sid === paper.session_id && !!paper.session_id && store.messages(paper.id).length > 0;
+    // A resumed conversation may hold an older mode note that contradicts the new system prompt: restate the rules.
+    this.toldMode = resuming ? null : store.permissionMode(paper.id);
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
       '--include-partial-messages', '--permission-prompt-tool', 'stdio',
       // Always the paper's own mode (auto or manual): a PDF is untrusted input, so a personal "bypass" default must not apply.
@@ -248,11 +256,17 @@ export class Session extends EventEmitter {
     this.queue = []; // anything the process said between turns (startup, a background task) isn't this answer
     const started = !this.proc;
     if (started) { this.emitEvent({ type: 'status', text: 'starting Claude Code…' }); this.start({ fresh }); }
+    let note = '';
     if (!this.texKnown && store.hasTex(this.paperId)) { // fetched in the background after this session started
       this.texKnown = true;
-      const note = 'The LaTeX source is now in paper.tex as well: use it for exact equations, notation and definitions (same grep/sed rules); cite pages from paper.txt.\n\n';
-      prompt = typeof prompt === 'string' ? note + prompt : [{ type: 'text', text: note }, ...prompt];
+      note += 'The LaTeX source is now in paper.tex as well: use it for exact equations, notation and definitions (searched the same way); cite pages from paper.txt.\n\n';
     }
+    const mode = store.permissionMode(this.paperId);
+    if (mode !== this.toldMode) { // switched since the system prompt was written, or resumed
+      this.toldMode = mode;
+      note += `(Update, replacing any earlier one: ${MODE_RULES[mode]})\n\n`;
+    }
+    if (note) prompt = typeof prompt === 'string' ? note + prompt : [{ type: 'text', text: note }, ...prompt];
     this.send({ type: 'user', message: { role: 'user', content: prompt } });
     const turn = this.turn;
     const byId = new Map();

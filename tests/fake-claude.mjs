@@ -10,7 +10,8 @@ readline.createInterface({ input: process.stdin }).on('line', async (line) => {
   const msg = JSON.parse(line);
   if (msg.request?.subtype === 'set_permission_mode') mode = msg.request.mode;
   if (msg.type !== 'user') return;
-  const chunks = scripted || [`FAKE ANSWER turn=${++turn} mode=${mode}`];
+  const told = JSON.stringify(msg.message.content).match(/Permissions are on \\"([^\\]+)\\"/)?.[1]; // a mode note sidenote added
+  const chunks = scripted || [`FAKE ANSWER turn=${++turn} mode=${mode}${told ? ` told=${told}` : ''}`];
   for (const text of chunks) {
     out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text } } });
     if (scripted) await new Promise((r) => setTimeout(r, 300));

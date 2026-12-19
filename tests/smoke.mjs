@@ -50,12 +50,13 @@ try {
   // Permission mode: auto by default, switched per paper on the live process, kept by the next one; anything else refused.
   const api = (p, body) => fetch(`${base}/api/papers/${added.id}${p}`, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } });
-  assert.match(run('ask', added.id, 'mode?'), /turn=3 mode=auto/);
+  assert.match(run('ask', added.id, 'mode?'), /turn=3 mode=auto$/m);           // nothing changed, so no note
   assert.equal((await api('/mode', { mode: 'bypassPermissions' })).status, 400);
   assert.equal((await api('/mode', { mode: 'manual' })).status, 200);
   assert.equal((await (await api('')).json()).session.mode, 'manual');
-  assert.match(run('ask', added.id, 'mode?'), /turn=4 mode=manual/);        // same process, switched live
+  assert.match(run('ask', added.id, 'mode?'), /turn=4 mode=manual told=Ask first$/m); // same process, switched live, and told
   assert.equal((await api('/new', {})).status, 200);
-  assert.match(run('ask', added.id, 'mode?'), /turn=1 mode=manual/);        // a new process starts in it
+  assert.match(run('ask', added.id, 'mode?'), /turn=1 mode=manual$/m);        // a new process starts in it
+  assert.match(fs.readFileSync(path.join(tmp, 'home', 'papers', added.id, 'system-prompt.md'), 'utf8'), /Permissions are on "Ask first"/);
 } finally { server.kill(); }
 console.log('smoke ok');
